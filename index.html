@@ -13,7 +13,7 @@
 </style></head><body>
 <main class="view" id="view">
 <canvas id="gl" aria-label="Planet 3D" tabindex="0"></canvas><div class="shade"></div>
-<header class="top"><div class="brand"><div class="emblem" aria-hidden="true"></div><div><h1>PLANET EVOLUTION<span class="ver">V0.10.1 α</span></h1><div class="tag" id="subtitle"></div></div></div>
+<header class="top"><div class="brand"><div class="emblem" aria-hidden="true"></div><div><h1>PLANET EVOLUTION<span class="ver">V0.10.2 α</span></h1><div class="tag" id="subtitle"></div></div></div>
 <nav class="toolbar" id="toolbar"><button data-sheet="planet" id="navPlanet"></button><button data-sheet="actions" id="navActions"></button><button data-sheet="data" id="navData"></button><button id="openFauna" type="button">図鑑</button><button data-sheet="settings" id="navMenu" aria-label="Menu">☰</button></nav></header>
 <div class="info"><div class="badge"><strong id="hudMode"></strong> · <span id="hudTitle"></span></div><div class="glass quest" id="objective"><div class="kicker" id="objectiveLabel"></div><strong id="objectiveName"></strong><small id="objectiveHint"></small><progress id="objectiveProgress" max="1" value="0"></progress><button id="trial" class="objective-jump" hidden></button><button id="flyTo" type="button" hidden class="objective-jump"></button><button class="primary" id="recover" hidden style="pointer-events:auto;min-height:40px"></button></div><div class="badge" id="climate"><span id="climateName"></span><small id="climateNext" style="display:block;color:var(--muted)"></small></div><div class="glass evolution-card" id="evolutionCard" hidden><span class="kicker" id="evolutionCardLabel"></span><strong id="evolutionCardName"></strong><button id="evolutionJump" type="button"></button><button id="evolutionGuide" type="button"></button></div></div>
 <div class="glass mapHUD" id="mapHUD" hidden><span class="kicker" id="mapTitle"></span><canvas id="mapCanvas" width="180" height="180" aria-label="Planet map" tabindex="0"></canvas><span class="map-hint" id="mapHint"></span></div><div class="glass player" id="player" hidden><strong id="playerTitle"></strong><progress id="playerHp" max="1" value="1"></progress><div class="meta"><span id="playerHealth"></span><span id="playerEnergy"></span></div><small id="playerSkill" class="kicker" hidden></small></div>
@@ -3107,7 +3107,9 @@ class World{
  for(const a of this.agents){if(a.hp<=0)continue;a.age+=dt;a.energy-=dt*(.68+a.g.size*.19)*(this.weather?.kind==='warm'&&a.g.attr!=='fire'?1.10:1)*season.drain[Math.max(0,Math.min(3,Math.round((a.x+27)/21)))];a.cd-=dt;a.cd2-=dt;a.breed-=dt;a.guard=Math.max(0,a.guard-dt);
  if(a.energy<=0)a.hp-=dt*6;else if(a.energy>50)a.hp=Math.min(a.max,a.hp+dt*1.35);
  if(a.age>a.g.life)a.hp=0;if(a.hp<=0)continue;
- const near=group(a,8+4*a.g.sense);let foe=null,fD=Infinity,mate=null,mD=Infinity,allyX=0,allyZ=0,ac=0,repX=0,repZ=0;
+ // At low density, well-fed adults seek each other instead of relying on chance collisions.
+ const courtship=!!root.FaunaEcology&&this.t>150&&a.team===0&&counts[0]<=26&&a.age>8&&a.breed<=0&&a.energy>74;
+ const near=group(a,(courtship?20:8)+4*a.g.sense);let foe=null,fD=Infinity,mate=null,mD=Infinity,allyX=0,allyZ=0,ac=0,repX=0,repZ=0;
  for(const b of near){if(b.hp<=0)continue;const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(b.team!==a.team){if(d<fD){fD=d;foe=b;}}else{if(d<6){ac++;allyX+=b.x;allyZ+=b.z;}if(d<1.55&&d>.001){repX-=dx/d*(1.6-d);repZ-=dz/d*(1.6-d);} if(d<mD&&b.age>8&&b.breed<=0&&b.energy>70&&(b.parents.length===0||!b.parents.some(id=>a.parents.includes(id)))){mD=d;mate=b;}}}
  const fauna=root.FaunaEcology, form=root.Fauna?.get(a.g.form);let food=null,fd=Infinity,fdScore=Infinity;for(const f of foods(a,10+3*a.g.sense)){const d=dist(a,f);const score=d/(fauna?.dietFit(form,f.x,f.z,f.type,this)||1);if(f.q>0&&score<fdScore){fd=d;fdScore=score;food=f;}}if(food&&fd<1.65&&a.energy<93&&(!form||form.move!=='fly'||(a.alt||0)<1.6)){const eat=Math.min(food.q,dt*24,100-a.energy);food.q-=eat;a.energy=Math.min(100,a.energy+eat*(fauna?.dietFit(form,food.x,food.z,food.type,this)||1));}
  const seek=(p)=>[p.x-a.x,p.z-a.z];let dx=0,dz=0,spd=(1.52+a.g.speed*1.05)*(fauna?.moveSpeed(form,a.x,a.z,this)||1),mode='roam';
@@ -3117,6 +3119,7 @@ class World{
    else if(foe&&fD<(a.team?8.4:7.3)&& (a.energy>=23||fD<3)){[dx,dz]=seek(foe);mode='hunt';if(fD<2.25&&Math.abs((a.alt||0)-(foe.alt||0))<2.6){this.hit(a,foe);dx*=.06;dz*=.06;}}
    else if(food&&(a.energy<72||fd<2.3)){[dx,dz]=seek(food);mode='feed';}
    else if(a.team===0&&this.order&&this.order.kind==='rally'){[dx,dz]=seek(this.order);mode='rally';}
+   else if(courtship&&mate&&mate.energy>74){if(mD>2.1)[dx,dz]=seek(mate);mode='breed';}
    else {const home=this.zones[a.team]||this.zones[0];const useFront=a.team===0&&nextZone&&a.id%5<3&&(this.t>4);const tgt=useFront?nextZone:home;const time=this.t*.13+a.id*.719;
      if(useFront&&dist(a,tgt)>6){dx=tgt.x-a.x+5*Math.cos(time);dz=tgt.z-a.z+5*Math.sin(time);mode='explore';}
      else if(dist(a,tgt)>13){[dx,dz]=seek(tgt);}
@@ -3124,7 +3127,7 @@ class World{
    if(fauna&&!food&&a.energy<48&&this.t>55&&mode!=='hunt'&&mode!=='flee'){let farBest=Infinity,target=null;
  for(const f of this.food){const d=(a.x-f.x)**2+(a.z-f.z)**2;if(d<1250&&f.q>2&&d<farBest){farBest=d;target=f;}}
  if(target){[dx,dz]=seek(target);mode='feed';}}
- const dl=Math.hypot(dx,dz)||1; dx/=dl;dz/=dl;if(ac>=2&&mode!=='flee'&&mode!=='feed'){dx+=(allyX/ac-a.x)*.074;dz+=(allyZ/ac-a.z)*.074;}dx+=repX*.84;dz+=repZ*.84;
+ const dl=Math.hypot(dx,dz)||1; dx/=dl;dz/=dl;if(ac>=2&&mode!=='flee'&&mode!=='feed'&&mode!=='breed'){dx+=(allyX/ac-a.x)*.074;dz+=(allyZ/ac-a.z)*.074;}dx+=repX*.84;dz+=repZ*.84;
  }
  if((a.slowUntil||0)>this.t)spd*=.58;if(form?.move==='fly'||form?.move==='swim'){
   const flying=form.move==='fly', wet=fauna.water(a.x,a.z,this), mid=flying?1.18:wet?.23:0;
@@ -3132,7 +3135,7 @@ class World{
   else a.alt=(a.alt??mid)+(mid-(a.alt??mid))*Math.min(1,dt*1.8);
  }const len=Math.hypot(dx,dz);if(len>.018){a.angle=Math.atan2(dx,dz);a.x=clamp(a.x+dx/Math.max(1,len)*dt*spd,-81.5,81.5);a.z=clamp(a.z+dz/Math.max(1,len)*dt*spd,-81.5,81.5);}a.state=mode;
  const cap=a.team===0?Math.min(122,80+this.zones.filter(z=>z.captured).length*12):[0,30,34,38][a.team];
- if(mate&&mD<3.6&&a.id<mate.id&&a.age>8&&a.breed<=0&&a.energy>73&&mate.energy>68&&counts[a.team]<cap&&this.agents.length+births.length<MAX&&this.r()<dt*.70*a.g.fert){a.energy-=14;mate.energy-=14;a.breed=11/a.g.fert;mate.breed=11/mate.g.fert;counts[a.team]++;births.push([a,mate]);}
+ if(mate&&mD<3.6&&a.id<mate.id&&a.age>8&&a.breed<=0&&a.energy>73&&mate.energy>68&&counts[a.team]<cap&&this.agents.length+births.length<MAX&&this.r()<dt*(courtship?.91:.70)*a.g.fert){a.energy-=14;mate.energy-=14;a.breed=11/a.g.fert;mate.breed=11/mate.g.fert;counts[a.team]++;births.push([a,mate]);}
  }
  let dead=this.agents.filter(a=>a.hp<=0);for(const a of dead){this.stats.deaths++;this.lineageArchive.push({id:a.id,gen:a.gen,parents:a.parents.slice(0,2),t:this.t});if(this.lineageArchive.length>512)this.lineageArchive.shift();const s=species(a.g),c=this.codex[s];if(!--c.count){c.extinct=true;this.log('extinct',a.id,s);}if(a.id===this.focus){this.focus=null;this.log('lost',a.id);} if(this.food.length<246)this.food.push({x:a.x,z:a.z,q:12,...(root.FaunaEcology?{type:'carcass'}:{})});}
  this.agents=this.agents.filter(a=>a.hp>0);this.food=this.food.filter(f=>f.q>.05);for(const [a,b] of births){const [g,m]=this.cross(a,b,(a.boostUntil>this.t||b.boostUntil>this.t)?.10:0);a.boostUntil=b.boostUntil=0;this.spawn(a.team,a.x+.75,a.z-.6,g,a,b,m);}
@@ -3450,7 +3453,7 @@ window.PlanetLite=Lite;
   const where = a => numbers(a, 'x z') && Math.abs(a.x) <= 100 && Math.abs(a.z) <= 100;
   const agent = a => where(a) && numbers(a,'age energy hp max angle cd cd2 breed guard cd2dash') &&
     counts(a,'id gen') && a.id > 0 && (a.alt===undefined||(num(a.alt)&&a.alt>=-1.15&&a.alt<=6)) && (a.strikeUntil===undefined||num(a.strikeUntil)) && (a.boostUntil===undefined||num(a.boostUntil)) && team(a.team) && genome(a.g) && parents(a.parents) &&
-    ['roam','control','flee','hunt','feed','rally','explore'].includes(a.state);
+    ['roam','control','flee','hunt','feed','rally','explore','breed'].includes(a.state);
   const event = e => numbers(e,'t') && counts(e,'id') && (
     (['species','return','rare','extinct'].includes(e.k) && typeof e.detail === 'string' &&
       /^[a-z]+-[a-z]*-(horn|tail|shell|wing)$/.test(e.detail)) ||
